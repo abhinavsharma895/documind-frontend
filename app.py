@@ -416,12 +416,88 @@ for message in st.session_state.messages:
             st.caption(f"⏱️ {message['latency_ms'] / 1000:.1f} s")
         if message.get("trace_url"):
             st.link_button("View trace in Langfuse", message["trace_url"])
+        if message.get("route"):
+            tools_text = ", ".join(message.get("tools_used") or []) or "no tools"
+            st.caption(f"Route: {message['route']} · Tools: {tools_text}")
         show_sources(message.get("sources"))
 
-question = st.chat_input(
-    "Ask anything about your saved documents...",
-    disabled=not bool(documents),
-)
+def handle_agent_response(response):
+    """Show a finished answer, or remember what the agent is waiting for."""
+    st.session_state.pending = None
+    if response is None:
+        return
+    if response.status_code != 200:
+        st.session_state.messages.append(
+            {"role": "assistant", "content": f"Request failed: {error_detail(response)}"})
+        return
+    result = response.json()
+    if result["status"] == "needs_input":
+        st.session_state.pending = {
+            "run_id": result["run_id"],
+            "chat": st.session_state.conversation_id,
+            **result["interrupt"],
+        }
+        return
+    st.session_state.conversation_id = result["conversation_id"]
+    st.session_state.messages.append({
+        "role": "assistant",
+        "content": result["answer"],
+        "sources": result["sources"],
+        "route": result["route"],
+        "tools_used": result["tools_used"],
+    })
+
+
+def resume_agent(**reply):
+    with st.spinner("Continuing..."):
+        response = api_request(
+            "POST", "/agent/resume",
+            json={"run_id": st.session_state.pending["run_id"], **reply}, timeout=180)
+    handle_agent_response(response)
+    st.rerun()
+
+
+pending = st.session_state.get("pending")
+# forget the waiting question if the user switched or cleared the chat
+if pending and (pending["chat"] != st.session_state.conversation_id
+                or not st.session_state.messages):
+    pending = st.session_state.pending = None
+
+if pending:
+    with st.chat_message("assistant"):
+        if pending["type"] == "web_approval":
+            st.write("May I search the web with this query?")
+            st.code(pending["query"], language=None)
+            yes, no = st.columns(2)
+            if yes.button("Approve", type="primary"):
+                resume_agent(approved=True)
+            if no.button("Reject"):
+                resume_agent(approved=False)
+        else:
+            st.write(pending["question"])
+            for index, option in enumerate(pending.get("options", [])):
+                if st.button(option, key=f"option_{pending['run_id']}_{index}"):
+                    resume_agent(answer=option)
+            with st.form("clarify_form", clear_on_submit=True):
+                typed = st.text_input("Or type your answer")
+                if st.form_submit_button("Send") and typed.strip():
+                    resume_agent(answer=typed.strip())
+
+allow_web = st.toggle("Allow web search (asks you first)", value=True)
+question = st.chat_input("Ask anything about your saved documents...", disabled=bool(pending))
+
+if question:
+    st.session_state.messages.append({"role": "user", "content": question})
+    with st.spinner("Thinking..."):
+        response = api_request("POST", "/agent/chat", json={
+            "question": question,
+            "conversation_id": st.session_state.conversation_id,
+            "document_ids": selected_document_ids,
+            "mode": search_mode,
+            "allow_web": allow_web,
+        }, timeout=180)
+    handle_agent_response(response)
+    st.rerun()
 
 if question:
     st.session_state.messages.append({"role": "user", "content": question})
