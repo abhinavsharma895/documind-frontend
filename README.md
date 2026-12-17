@@ -80,7 +80,7 @@ Copy-Item .env.example .env
 Update your `.env` file:
 
 ```env
-DOCUMIND_API_URL=http://127.0.0.1:8000
+DOCUMIND_API_URL=YOUR FRONTEND URL
 ```
 
 Replace the URL with your deployed FastAPI backend URL when required.
