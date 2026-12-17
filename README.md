@@ -12,6 +12,10 @@ The frontend communicates with a separate **FastAPI backend**, which handles aut
 - **Website Ingestion:** Add website URLs to save their content.
 - **Persistent Document History:** Access previously uploaded documents after logging out and logging back in.
 - **AI Chat Interface:** Ask questions about uploaded documents.
+- **AI Agent:** Questions go to a LangGraph agent in the backend.
+- **Clarifying Questions:** Pick an option or type a reply when the agent needs more detail.
+- **Web Search Approval:** Approve or reject a web search before it runs.
+- **Route and Tools Display:** See how each answer was produced.
 - **Search Modes:**
   - Hybrid Search
   - Vector Search
@@ -19,7 +23,6 @@ The frontend communicates with a separate **FastAPI backend**, which handles aut
 - **Document Filtering:** Search across all saved documents or select a particular document.
 - **Chat History:** Create, view, and delete previous conversations.
 - **Source Citations:** View supporting document content and references, including PDF page numbers and DOCX paragraph information.
-- **Langfuse Integration:** View trace links when provided by the backend.
 
 ## 🛠️ Tech Stack
 
@@ -30,6 +33,7 @@ The frontend communicates with a separate **FastAPI backend**, which handles aut
 | Requests | HTTP communication with backend |
 | Python-dotenv | Environment variable management |
 | FastAPI | Backend API integration |
+| LangGraph (backend) | Agent workflow |
 | JWT | Authentication |
 
 ## 📁 Project Structure
@@ -80,7 +84,7 @@ Copy-Item .env.example .env
 Update your `.env` file:
 
 ```env
-DOCUMIND_API_URL=YOUR FRONTEND URL
+DOCUMIND_API_URL=http://127.0.0.1:8000
 ```
 
 Replace the URL with your deployed FastAPI backend URL when required.
@@ -96,6 +100,25 @@ The application will be available at:
 ```text
 http://localhost:8501
 ```
+
+## 🤖 Using the Agent
+
+**Clarification:** If a question is ambiguous, the agent asks what you mean. Click one of the options or type your answer and press **Send**.
+
+**Web search:** **Allow web search** is on by default. If your question is outside your documents, the app shows the search query with **Approve** and **Reject** buttons. Nothing is searched until you approve. Turn the toggle off to stay within your documents.
+
+**Route and tools:** Each new answer shows a line such as `Route: calculation · Tools: retrieve_documents, calculator`.
+
+| Route | Meaning |
+|---|---|
+| `simple` | One document lookup |
+| `multi` | Comparison or several questions |
+| `calculation` | Arithmetic or date differences |
+| `summary` | Summary of documents |
+| `outside` | Not covered by your documents |
+| `small_talk` | Greeting or thanks |
+
+While the agent is waiting for your reply, the chat box is disabled. Starting a new chat or opening another one cancels the waiting question.
 
 ## 🔗 Backend Integration
 
@@ -124,7 +147,8 @@ The frontend uses the following API endpoints:
 | GET | `/conversations` | Retrieve chat history |
 | GET | `/conversations/{id}` | Load a conversation |
 | DELETE | `/conversations/{id}` | Delete a conversation |
-| POST | `/chat` | Ask questions about documents |
+| POST | `/agent/chat` | Ask the agent a question |
+| POST | `/agent/resume` | Send a clarification or web search approval |
 
 **Note:** The FastAPI backend must be running and accessible for the frontend to work.
 
@@ -136,9 +160,10 @@ The frontend uses the following API endpoints:
 4. Frontend sends requests to the FastAPI backend.
 5. Backend processes and stores documents.
 6. User selects a search mode and asks a question.
-7. Backend retrieves relevant content and generates an answer.
-8. Frontend displays the answer with source references.
-9. Previous documents and conversations can be accessed again after login.
+7. The agent picks a path for the question.
+8. If needed, it pauses to ask for clarification or web search approval.
+9. Frontend displays the answer with its sources, route and tools used.
+10. Previous documents and conversations can be accessed again after login.
 
 ## 🔐 Environment Variables
 
